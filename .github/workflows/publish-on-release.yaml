@@ -38,6 +38,11 @@ on:
         required: false
         type: string
         default: ""
+      publish_directory:
+        description: "Subdirectory holding the npm package to publish (a directory with its own package.json). Empty = publish from the repository root. Example: dist/lib for ng-packagr library builds."
+        required: false
+        type: string
+        default: ""
       staged-publishing:
         description: "Stage the npm package for approval instead of publishing it directly. Defaults to false."
         required: false
@@ -64,6 +69,11 @@ on:
         default: "24"
       ref:
         description: "Tag/ref to build and publish. Empty = use the triggering ref."
+        required: false
+        type: string
+        default: ""
+      publish_directory:
+        description: "Subdirectory holding the npm package to publish (a directory with its own package.json). Empty = publish from the repository root. Example: dist/lib for ng-packagr library builds."
         required: false
         type: string
         default: ""
@@ -169,16 +179,22 @@ jobs:
       - name: Publish
         # Trusted publishing authenticates with the OIDC token granted by
         # `id-token: write`; npm never reads GITHUB_TOKEN for the publish itself.
+        #
+        # publish_directory is for packages whose published artifact is a build
+        # output with its own package.json (e.g. ng-packagr's dist/lib) rather
+        # than the repository root. npm publish takes the target directory as a
+        # positional argument; provenance still resolves against the git repo.
         run: |
           ACCESS="${{ steps.publish-config.outputs.access }}"
+          PUBLISH_DIR="${{ inputs.publish_directory }}"
           TAG_FLAG=""
           if [[ -n "${{ steps.publish-config.outputs.tag }}" ]]; then
             TAG_FLAG="--tag ${{ steps.publish-config.outputs.tag }}"
           fi
           if [[ "${{ inputs.staged-publishing }}" == "true" ]]; then
-            npm stage publish --access "$ACCESS" --provenance $TAG_FLAG
+            npm stage publish ${PUBLISH_DIR:+"$PUBLISH_DIR"} --access "$ACCESS" --provenance $TAG_FLAG
           else
-            npm publish --access "$ACCESS" --provenance $TAG_FLAG
+            npm publish ${PUBLISH_DIR:+"$PUBLISH_DIR"} --access "$ACCESS" --provenance $TAG_FLAG
           fi
 
   # Deploy the docs artifact produced by the publish job. Separate job so the
