@@ -133,23 +133,48 @@ jobs:
             workdocs/reports/junit
             workdocs/reports/data
 
+      - name: Check publish target
+        # npm publish treats a bare relative path ("dist/lib") as a GitHub
+        # owner/repo shorthand (github:dist/lib) and tries to clone it, so a
+        # package directory must be passed as "./dist/lib" (or absolute).
+        # This step also detects a publish_directory that is missing after the
+        # cache restore, so the fallback build can recreate it instead of the
+        # publish failing on a missing package.json.
+        id: publish-target
+        run: |
+          DIR="${{ inputs.publish_directory }}"
+          if [[ -z "$DIR" || "$DIR" == "." ]]; then
+            ARG=""
+            READY="true"
+          else
+            case "$DIR" in
+              ./*|/*) ARG="$DIR" ;;
+              *) ARG="./$DIR" ;;
+            esac
+            if [[ -f "$DIR/package.json" ]]; then READY="true"; else READY="false"; fi
+          fi
+          echo "arg=$ARG" >> "$GITHUB_OUTPUT"
+          echo "ready=$READY" >> "$GITHUB_OUTPUT"
+
       - name: Install dependencies
         # On a cache hit the build output is already present, so install only
         # when the package has a publish lifecycle script that needs
-        # node_modules (prepack/prepare/prepublishOnly). On a cache miss the
-        # fallback build always needs a full install.
+        # node_modules (prepack/prepare/prepublishOnly), or when the configured
+        # publish directory is missing and the fallback build has to run.
         run: |
           HIT="${{ steps.restore-release.outputs.cache-hit }}"
-          if [[ "$HIT" != "true" ]] || node -e "const s=require('./package.json').scripts||{};process.exit((s.prepack||s.prepare||s.prepublishOnly)?0:1)"; then
+          READY="${{ steps.publish-target.outputs.ready }}"
+          if [[ "$HIT" != "true" ]] || [[ "$READY" != "true" ]] || node -e "const s=require('./package.json').scripts||{};process.exit((s.prepack||s.prepare||s.prepublishOnly)?0:1)"; then
             npm ci
           fi
 
       - name: Build, test with coverage, and generate docs (cache miss fallback)
         # Normally a cache hit: the tagged commit was already built, tested with
-        # coverage, and documented by release-on-tag.yaml. Only rebuild when the
+        # coverage, and documented by release-on-tag.yaml. Rebuild when the
         # cache is missing (manual dispatch, or a release created outside the
-        # tag pipeline).
-        if: steps.restore-release.outputs.cache-hit != 'true'
+        # tag pipeline), or when the publish directory was not part of the
+        # restored artifacts.
+        if: steps.restore-release.outputs.cache-hit != 'true' || steps.publish-target.outputs.ready != 'true'
         run: |
           npm run prepare-it-tests --if-present
           npm run build:prod
@@ -167,10 +192,13 @@ jobs:
 
       - name: Resolve publish config
         id: publish-config
+        env:
+          PUBLISH_DIR: ${{ inputs.publish_directory }}
         run: |
           node -e '
             const fs = require("fs");
-            const pkg = require("./package.json");
+            const dir = process.env.PUBLISH_DIR || ".";
+            const pkg = JSON.parse(fs.readFileSync(`${dir}/package.json`, "utf8"));
             const access = (pkg.publishConfig && pkg.publishConfig.access) || "public";
             const isPrerelease = /-[0-9A-Za-z.-]+$/.test(pkg.version || "");
             fs.appendFileSync(process.env.GITHUB_OUTPUT, `access=${access}\n`);
@@ -182,19 +210,24 @@ jobs:
         #
         # publish_directory is for packages whose published artifact is a build
         # output with its own package.json (e.g. ng-packagr's dist/lib) rather
-        # than the repository root. npm publish takes the target directory as a
-        # positional argument; provenance still resolves against the git repo.
+        # than the repository root. It must be passed with a leading "./" --
+        # npm parses a bare "owner/repo" style path as a github: shorthand and
+        # tries to clone it. Provenance still resolves against the git repo.
         run: |
           ACCESS="${{ steps.publish-config.outputs.access }}"
-          PUBLISH_DIR="${{ inputs.publish_directory }}"
+          PUBLISH_ARG="${{ steps.publish-target.outputs.arg }}"
+          if [[ -n "$PUBLISH_ARG" && ! -f "$PUBLISH_ARG/package.json" ]]; then
+            echo "::error::publish_directory '${{ inputs.publish_directory }}' has no package.json; nothing to publish"
+            exit 1
+          fi
           TAG_FLAG=""
           if [[ -n "${{ steps.publish-config.outputs.tag }}" ]]; then
             TAG_FLAG="--tag ${{ steps.publish-config.outputs.tag }}"
           fi
           if [[ "${{ inputs.staged-publishing }}" == "true" ]]; then
-            npm stage publish ${PUBLISH_DIR:+"$PUBLISH_DIR"} --access "$ACCESS" --provenance $TAG_FLAG
+            npm stage publish ${PUBLISH_ARG:+"$PUBLISH_ARG"} --access "$ACCESS" --provenance $TAG_FLAG
           else
-            npm publish ${PUBLISH_DIR:+"$PUBLISH_DIR"} --access "$ACCESS" --provenance $TAG_FLAG
+            npm publish ${PUBLISH_ARG:+"$PUBLISH_ARG"} --access "$ACCESS" --provenance $TAG_FLAG
           fi
 
   # Deploy the docs artifact produced by the publish job. Separate job so the
