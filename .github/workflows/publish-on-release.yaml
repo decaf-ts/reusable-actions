@@ -60,6 +60,8 @@ on:
         required: false
       GH_TOKEN:
         required: false
+      ENCRYPTION_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       node_version:
