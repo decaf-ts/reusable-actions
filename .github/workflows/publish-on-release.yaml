@@ -213,6 +213,12 @@ jobs:
         # than the repository root. It must be passed with a leading "./" --
         # npm parses a bare "owner/repo" style path as a github: shorthand and
         # tries to clone it. Provenance still resolves against the git repo.
+        #
+        # ENCRYPTION_KEY is consumed by packages whose prepack step encrypts
+        # shipped assets (currently @decaf-ts/with-ai). Unset for packages that
+        # do not need it.
+        env:
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
         run: |
           ACCESS="${{ steps.publish-config.outputs.access }}"
           PUBLISH_ARG="${{ steps.publish-target.outputs.arg }}"
