@@ -2,11 +2,12 @@ name: "Docker Build & Publish"
 
 # Reusable docker image build/publish, versatile enough for any image the
 # decaf-ts modules produce: one or several registries, custom image name,
-# Dockerfile and context, tag prefix (e.g. base-, paperclip-, contract-) and
-# floating alias, npm-token build secret (always mounted as id=TOKEN, assumed
-# present like in publish-on-release), optional pre-build command, optional
-# full build/test + trivy vulnerability scan (NO renovate dispatch) in front
-# of the image build, multi-platform, layer-cached via the GHA cache backend.
+# Dockerfile and context, build args, tag prefix (e.g. base-, paperclip-,
+# contract-) and floating alias, npm-token build secret (always mounted as
+# id=TOKEN, assumed present like in publish-on-release), optional pre-build
+# command, optional full build/test + trivy vulnerability scan (NO renovate
+# dispatch) in front of the image build, multi-platform, layer-cached via the
+# GHA cache backend.
 
 on:
   workflow_call:
@@ -70,6 +71,11 @@ on:
         type: string
         required: false
         default: "linux/amd64"
+      build-args:
+        description: "Newline- or comma-separated docker build args (e.g. 'ARG=value')."
+        type: string
+        required: false
+        default: ""
       pre-build-command:
         description: "Optional command run in the checked-out repo before the image build (e.g. contract compilation)."
         type: string
@@ -190,11 +196,23 @@ jobs:
         env:
           REGISTRIES: ${{ inputs.registries }}
           REGISTRY_USER: ${{ inputs.registry-user }}
-          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GH_PAT || secrets.GH_TOKEN }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_TOKEN || secrets.GH_PAT || secrets.GH_TOKEN || github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTOR: ${{ github.actor }}
         run: |
           IFS=',' read -ra REGS <<< "$REGISTRIES"
           for reg in "${REGS[@]}"; do
             reg=$(echo "$reg" | xargs)
+            if [ "$reg" = "ghcr.io" ]; then
+              # Prefer the workflow-scoped GITHUB_TOKEN: the caller grants
+              # packages: write, and a package published by this repository is
+              # writable with it even when the repo is private. Fall back to
+              # the configured secret for namespaces it cannot write.
+              if echo "$GITHUB_TOKEN" | docker login "$reg" -u "$GITHUB_ACTOR" --password-stdin 2>/dev/null; then
+                echo "logged in to $reg with the workflow github.token"
+                continue
+              fi
+            fi
             echo "logging in to $reg as $REGISTRY_USER"
             echo "$REGISTRY_PASSWORD" | docker login "$reg" -u "$REGISTRY_USER" --password-stdin
           done
@@ -208,6 +226,7 @@ jobs:
           push: ${{ inputs.push }}
           no-cache: ${{ inputs.no-cache }}
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: ${{ inputs.build-args }}
           secrets: TOKEN=${{ secrets.NPM_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
