@@ -1,0 +1,7 @@
+{
+  "name": "@decaf-ts/reusable-actions",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reusable GitHub Actions workflows for Decaf-TS repositories",
+  "license": "MPL-2.0"
+}
