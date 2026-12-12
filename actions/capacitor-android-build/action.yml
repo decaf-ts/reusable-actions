@@ -114,13 +114,13 @@ runs:
         # Touchscreen is not required on a leanback/D-pad device.
         if ! grep -q 'android.hardware.touchscreen' "$MANIFEST"; then
           sed -i \
-            's|<application|<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <application|' \
+            's|<application|<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>\n    <uses-feature android:name="android.software.leanback" android:required="false"/>\n    <application|' \
             "$MANIFEST"
         fi
         # Add the leanback launcher intent if it is not already present.
         if ! grep -q 'android.intent.category.LEANBACK_LAUNCHER' "$MANIFEST"; then
           sed -i \
-            's|android.intent.category.LAUNCHER|android.intent.category.LAUNCHER\n                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>|' \
+            's|^\([[:space:]]*\)<category android:name="android.intent.category.LAUNCHER"[[:space:]]*/>|\1<category android:name="android.intent.category.LAUNCHER" />\n\1<category android:name="android.intent.category.LEANBACK_LAUNCHER" />|' \
             "$MANIFEST"
         fi
         echo "AndroidManifest.xml prepared for leanback:"

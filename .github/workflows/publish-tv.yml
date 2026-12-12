@@ -88,7 +88,7 @@ jobs:
         with:
           serviceAccountJson: ${{ env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: ${{ inputs.app_id }}
-          releaseFiles: artifacts/**/*.aab
+          releaseFiles: artifacts/**/*.apk
           track: production
           inAppUpdatePriority: 0
           status: completed

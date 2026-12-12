@@ -118,7 +118,7 @@ jobs:
           </dict>
           </plist>
           EOF
-          xcodebuild -workspace App.xcworkspace -scheme ${{ inputs.scheme }} \
+          xcodebuild -project App.xcodeproj -scheme ${{ inputs.scheme }} \
             -configuration Release -archivePath build/App.xcarchive \
             archive CODE_SIGNING_ALLOWED=YES
           xcodebuild -exportArchive -archivePath build/App.xcarchive \
@@ -127,7 +127,7 @@ jobs:
           ls -la build/export/
 
       - name: Upload to App Store Connect via fastlane pilot
-        if: ${{ env.APPLE_API_KEY != '' && env.APPLE_DISTRIBUTION_CERTIFICATE_B64 != '' }}
+        if: ${{ contains(inputs.store_targets, 'app_store_connect') && env.APPLE_API_KEY != '' && env.APPLE_DISTRIBUTION_CERTIFICATE_B64 != '' }}
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
