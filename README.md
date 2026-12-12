@@ -494,3 +494,7 @@ When updating a consumer or a shared workflow:
   their work is folded into `jest-coverage.yaml` and `publish-on-release.yaml`.
 * Confirm repo-specific workflows that were intentionally excluded remain local.
 * Confirm the shared workflow keeps the same execution behavior for the baseline jobs.
+
+## License
+
+This project is licensed under the [Mozilla Public License 2.0 (MPL-2.0)](./LICENSE.md).
