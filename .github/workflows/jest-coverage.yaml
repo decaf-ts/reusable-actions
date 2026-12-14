@@ -36,6 +36,8 @@ jobs:
     permissions:
       contents: read
       statuses: write
+      checks: write
+      pull-requests: write
     # No explicit skip-CI check needed: GitHub natively skips push/pull_request runs
     # whose commit message ends with [skip ci] before any job would even start.
     if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
